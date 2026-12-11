@@ -1,0 +1,85 @@
+name: Base CNPJ mensal
+
+on:
+  schedule:
+    # Dias 18 e 26 de cada mês, 06:17 UTC (o espelho costuma atualizar na metade do mês).
+    # Se a competência já foi publicada, o job termina sem refazer nada.
+    - cron: "17 6 18,26 * *"
+  workflow_dispatch:
+    inputs:
+      competencia:
+        description: "Pasta da competência (ex.: 2026-11-16). Vazio = mais recente."
+        required: false
+        default: ""
+      forcar:
+        description: "Reprocessar mesmo se já publicada"
+        type: boolean
+        default: false
+      ufs:
+        description: "Opcional, para teste rápido: limitar a UFs (ex.: BA)"
+        required: false
+        default: ""
+
+concurrency:
+  group: base-cnpj
+  cancel-in-progress: false
+
+jobs:
+  gerar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    env:
+      BASECNPJ_R2_ACCOUNT_ID: ${{ secrets.BASECNPJ_R2_ACCOUNT_ID }}
+      BASECNPJ_R2_ACCESS_KEY_ID: ${{ secrets.BASECNPJ_R2_ACCESS_KEY_ID }}
+      BASECNPJ_R2_SECRET_ACCESS_KEY: ${{ secrets.BASECNPJ_R2_SECRET_ACCESS_KEY }}
+      BASECNPJ_R2_BUCKET: ${{ secrets.BASECNPJ_R2_BUCKET }}
+      AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+      AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Dependências
+        run: pip install duckdb==2.0.1 requests
+
+      - name: Descobrir competência e checar se já foi publicada
+        id: comp
+        run: |
+          COMP="${{ github.event.inputs.competencia }}"
+          if [ -z "$COMP" ]; then
+            COMP=$(python3 -c "import sys; sys.path.insert(0,'scripts'); import build; print(build.competencia_mais_recente(build.ESPELHO_PADRAO))")
+          fi
+          echo "competencia=$COMP" >> "$GITHUB_OUTPUT"
+          export AWS_ACCESS_KEY_ID="$BASECNPJ_R2_ACCESS_KEY_ID" AWS_SECRET_ACCESS_KEY="$BASECNPJ_R2_SECRET_ACCESS_KEY" AWS_DEFAULT_REGION=auto
+          ATUAL=$(aws s3 cp "s3://$BASECNPJ_R2_BUCKET/latest.json" - --endpoint-url "https://$BASECNPJ_R2_ACCOUNT_ID.r2.cloudflarestorage.com" 2>/dev/null \
+                  | python3 -c "import sys,json; print(json.load(sys.stdin).get('competencia',''))" 2>/dev/null || true)
+          echo "Competência mais recente: $COMP | publicada no R2: ${ATUAL:-nenhuma}"
+          if [ "$COMP" = "$ATUAL" ] && [ "${{ github.event.inputs.forcar }}" != "true" ] && [ -z "${{ github.event.inputs.ufs }}" ]; then
+            echo "pular=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "pular=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Liberar espaço em disco
+        if: steps.comp.outputs.pular == 'false'
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          sudo docker image prune --all --force || true
+          df -h /
+
+      - name: Gerar base
+        if: steps.comp.outputs.pular == 'false'
+        run: |
+          MEM=$(awk '/MemTotal/ {printf "%dGB", ($2/1024/1024)*0.7}' /proc/meminfo)
+          python3 scripts/build.py --competencia "${{ steps.comp.outputs.competencia }}" \
+            --work "$RUNNER_TEMP/work" --out out --memoria "$MEM" --ufs "${{ github.event.inputs.ufs }}"
+          du -sh out
+
+      - name: Publicar no R2
+        if: steps.comp.outputs.pular == 'false'
+        env:
+          BASECNPJ_TESTE: ${{ github.event.inputs.ufs }}
+        run: bash scripts/publicar.sh out
