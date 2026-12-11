@@ -37,11 +37,23 @@ else
   PREFIXO="v1/${COMPETENCIA}"
 fi
 
-aws configure set default.s3.max_concurrent_requests 64
+# O R2 limita a taxa de escrita (SlowDown). Concorrência moderada, retentativa
+# adaptativa e o sync repetido: cada nova passada só envia o que faltou.
+aws configure set default.s3.max_concurrent_requests 16
+export AWS_RETRY_MODE=adaptive
+export AWS_MAX_ATTEMPTS=10
 
 echo "Enviando fatias para $BUCKET/$PREFIXO ..."
-s3 sync "$OUT/est" "$BUCKET/$PREFIXO/est" --only-show-errors \
-  --content-type application/gzip
+ok=0
+for tentativa in 1 2 3 4 5 6; do
+  if s3 sync "$OUT/est" "$BUCKET/$PREFIXO/est" --only-show-errors \
+      --content-type application/gzip; then
+    ok=1; break
+  fi
+  echo "Passada $tentativa teve falhas de envio; aguardando e repetindo só o que faltou..."
+  sleep $((tentativa * 30))
+done
+[ "$ok" = 1 ] || { echo "ERRO: não consegui enviar todas as fatias após 6 passadas."; exit 1; }
 for f in manifest.json cnaes.json municipios.json; do
   s3 cp "$OUT/$f" "$BUCKET/$PREFIXO/$f" --only-show-errors --content-type application/json
 done
