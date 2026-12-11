@@ -53,9 +53,7 @@ jobs:
             COMP=$(python3 -c "import sys; sys.path.insert(0,'scripts'); import build; print(build.competencia_mais_recente(build.ESPELHO_PADRAO))")
           fi
           echo "competencia=$COMP" >> "$GITHUB_OUTPUT"
-          export AWS_ACCESS_KEY_ID="$BASECNPJ_R2_ACCESS_KEY_ID" AWS_SECRET_ACCESS_KEY="$BASECNPJ_R2_SECRET_ACCESS_KEY" AWS_DEFAULT_REGION=auto
-          ATUAL=$(aws s3 cp "s3://$BASECNPJ_R2_BUCKET/latest.json" - --endpoint-url "https://$BASECNPJ_R2_ACCOUNT_ID.r2.cloudflarestorage.com" 2>/dev/null \
-                  | python3 -c "import sys,json; print(json.load(sys.stdin).get('competencia',''))" 2>/dev/null || true)
+          ATUAL=$(bash scripts/publicar.sh --ler-competencia 2>/dev/null || true)
           echo "Competência mais recente: $COMP | publicada no R2: ${ATUAL:-nenhuma}"
           if [ "$COMP" = "$ATUAL" ] && [ "${{ github.event.inputs.forcar }}" != "true" ] && [ -z "${{ github.event.inputs.ufs }}" ]; then
             echo "pular=true" >> "$GITHUB_OUTPUT"
