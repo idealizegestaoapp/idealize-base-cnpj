@@ -42,6 +42,8 @@ def main():
         est("33333333", "0001", "33", "FECHADA", "08", "20190101", "8630503", "", "BA", "3591", "77", "988887777", ""),
         # sem telefone e sem e-mail: deve sair
         est("44444444", "0001", "44", "SEM CONTATO", "02", "20240101", "8630503", "", "BA", "3591", "", "", ""),
+        # endereço com quebra de linha dentro do campo (acontece nos dados reais)
+        est("66666666", "0001", "66", "PADARIA\nDO ZE", "02", "20240101", "1091102", "", "BA", "3591", "77", "999998888", ""),
         # loja em SP com médico só como secundário
         est("55555555", "0001", "55", "LOJA X", "02", "20230101", "4781400", "8630503", "SP", "7107", "11", "912345678", "loja@x.com"),
     ]

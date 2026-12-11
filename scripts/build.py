@@ -124,7 +124,7 @@ def ler_csv_sql(caminho, colunas):
     caminho = caminho.replace("'", "''")
     return (
         f"read_csv('{caminho}', delim=';', quote='\"', escape='\"', header=false, "
-        f"encoding='latin-1', columns={{{cols}}}, ignore_errors=true, null_padding=true, "
+        f"encoding='latin-1', columns={{{cols}}}, ignore_errors=true, "
         f"strict_mode=false, auto_detect=false, parallel=true)"
     )
 
