@@ -17,10 +17,10 @@ def linha(campos):
     return ";".join(f'"{c}"' for c in campos)
 
 
-def gravar_zip(nome, membro, linhas):
+def gravar_zip(nome, membro, linhas, extra=b""):
     caminho = os.path.join(TMP, "zips", nome)
     with zipfile.ZipFile(caminho, "w", zipfile.ZIP_DEFLATED) as z:
-        z.writestr(membro, ("\n".join(linhas) + "\n").encode("latin-1"))
+        z.writestr(membro, ("\n".join(linhas) + "\n").encode("latin-1") + extra)
 
 
 def est(basico, ordem, dv, fantasia, situacao, inicio, cnae_p, cnae_s, uf, mun, ddd, tel, email, bairro="CENTRO"):
@@ -48,7 +48,9 @@ def main():
         est("55555555", "0001", "55", "LOJA X", "02", "20230101", "4781400", "8630503", "SP", "7107", "11", "912345678", "loja@x.com"),
     ]
     for i in range(10):
-        gravar_zip(f"Estabelecimentos{i}.zip", f"K.ESTABELE{i}", estabs if i == 0 else [])
+        extra = (b'"77777777";"0001";"77";"1";"BAR \x93DO\x94 Z\x81";"02";"20200101";"00";"";"";"20240101";'
+                 b'"5611204";"";"RUA";"A";"1";"";"CENTRO";"46430000";"BA";"3591";"77";"999990000";"";"";"";"";"";"";""\n') if i == 8 else b""
+        gravar_zip(f"Estabelecimentos{i}.zip", f"K.ESTABELE{i}", estabs if i == 0 else [], extra)
 
     emps = [
         linha(["11111111", "CLINICA SAUDE VIDA LTDA", "2062", "49", "10000,00", "01", ""]),

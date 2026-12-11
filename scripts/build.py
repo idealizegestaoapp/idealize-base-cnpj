@@ -20,6 +20,7 @@ Teste local:           python scripts/test_sample.py
 import argparse
 import datetime as dt
 import glob
+import io
 import json
 import os
 import re
@@ -112,11 +113,22 @@ def obter_zip(nome, args):
 
 
 def extrair_unico(zip_path, work):
-    """Extrai o único CSV do zip para o disco e devolve o caminho."""
+    """Extrai o único CSV do zip já convertido para UTF-8 e devolve o caminho.
+
+    A Receita declara latin-1, mas alguns arquivos trazem bytes de Windows-1252
+    ou inválidos; a conversão aqui troca o que não existir por "?" em vez de parar.
+    """
     with zipfile.ZipFile(zip_path) as z:
         membro = z.namelist()[0]
-        z.extract(membro, work)
-    return os.path.join(work, membro)
+        destino = os.path.join(work, os.path.basename(membro) + ".utf8.csv")
+        with z.open(membro) as bruto, open(destino, "w", encoding="utf-8", newline="") as saida:
+            texto = io.TextIOWrapper(bruto, encoding="cp1252", errors="replace", newline="")
+            while True:
+                bloco = texto.read(16 * 1024 * 1024)
+                if not bloco:
+                    break
+                saida.write(bloco.replace("\ufffd", "?"))
+    return destino
 
 
 def ler_csv_sql(caminho, colunas):
@@ -124,7 +136,7 @@ def ler_csv_sql(caminho, colunas):
     caminho = caminho.replace("'", "''")
     return (
         f"read_csv('{caminho}', delim=';', quote='\"', escape='\"', header=false, "
-        f"encoding='latin-1', columns={{{cols}}}, ignore_errors=true, "
+        f"encoding='utf-8', columns={{{cols}}}, ignore_errors=true, "
         f"strict_mode=false, auto_detect=false, parallel=true)"
     )
 
